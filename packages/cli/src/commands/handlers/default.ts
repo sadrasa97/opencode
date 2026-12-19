@@ -1,8 +1,9 @@
+import path from "path"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
-import { Config } from "../../config"
+import { Config, ProviderConfig } from "../../config"
 import { Context, Effect, FileSystem, Option, Queue, Schedule, Semaphore } from "effect"
 import { CliError } from "effect/cli"
 import { ServerConnection } from "../../services/server-connection"
@@ -102,6 +103,8 @@ export default Runtime.handler(Commands, (input) =>
     const config = yield* Config.Service
     const npm = yield* Npm.Service
     const fileSystem = yield* FileSystem.FileSystem
+    const global = yield* Global.Service
+    const providerConfig = ProviderConfig.create(path.join(global.config, "opencode.jsonc"), path.join(global.state, "locks"))
     const runServicePromise = Effect.runPromiseWith(Context.make(FileSystem.FileSystem, fileSystem))
     const context = yield* Effect.context<FileSystem.FileSystem>()
     const runFork = Effect.runForkWith(context)
@@ -140,6 +143,14 @@ export default Runtime.handler(Commands, (input) =>
         path: config.path,
         get: () => runPromise(config.get()),
         update: (update) => runPromise(config.update(update)),
+        providers: {
+          path: providerConfig.path,
+          list: () => providerConfig.list(),
+          add: (input) => providerConfig.add(input),
+          remove: (id) => providerConfig.remove(id),
+          discover: (baseURL, key) => providerConfig.discover(baseURL, key),
+          test: (baseURL, key, modelID) => providerConfig.test(baseURL, key, modelID),
+        },
       },
       updater: {
         remote: requestedServer !== undefined,

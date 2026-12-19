@@ -51,6 +51,7 @@ import {
 } from "./context/runtime"
 import { DialogProvider, useDialog } from "./ui/dialog"
 import { DialogIntegration } from "./component/dialog-integration"
+import { DialogProviderAdd } from "./component/dialog-provider-add"
 import { ErrorComponent } from "./component/error-component"
 import { PluginRouteMissing } from "./component/plugin-route-missing"
 import { EditorContextProvider } from "./context/editor"
@@ -98,6 +99,7 @@ import { ArgsProvider, useArgs, type Args } from "./context/args"
 import { openUrl } from "@opencode/util/open"
 import { PromptRefProvider, usePromptRef } from "./context/prompt"
 import { Config, ConfigProvider, useConfig } from "./config"
+import { flagEnabled } from "./config/flag"
 import { newSessionLocation } from "./config/new-session-location"
 import { UpdateNotificationProvider, useUpdateNotification, type UpdateSource } from "./context/update-notification"
 import { PluginProvider, usePlugin, type PackageSource } from "./plugin/context"
@@ -1058,6 +1060,18 @@ function App() {
         },
         category: "Integration",
       },
+      ...(flagEnabled("custom_provider", config.data.experimental, app.channel)
+        ? [
+            {
+              name: "provider.add",
+              title: "Add custom provider",
+              palette: true as const,
+              slash: { name: "add-provider", aliases: ["custom-provider"] },
+              run: () => dialog.replace(() => <DialogProviderAdd />),
+              category: "Integration",
+            },
+          ]
+        : []),
       ...(app.highlights?.length
         ? [
             {

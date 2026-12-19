@@ -10,10 +10,55 @@ import { existsSync, lstatSync, realpathSync } from "node:fs"
 import path from "path"
 import { TuiKeybind } from "./keybind"
 
+export interface ProviderModelInput {
+  readonly id: string
+  readonly name?: string
+  readonly modelID?: string
+  readonly context?: number
+  readonly output?: number
+}
+
+export interface ProviderAddInput {
+  readonly id: string
+  readonly name: string
+  readonly baseURL: string
+  readonly models: ReadonlyArray<ProviderModelInput>
+  readonly replaceModels?: boolean
+  readonly allowBuiltin?: boolean
+}
+
+export interface ProviderSummary {
+  readonly id: string
+  readonly name?: string
+  readonly baseURL?: string
+  readonly models: ReadonlyArray<string>
+}
+
+export interface ProviderDiscoveredModel {
+  readonly id: string
+  readonly name?: string
+}
+
+export interface ProviderTestResult {
+  readonly ok: boolean
+  readonly message: string
+}
+
+/** Host-provided operations for adding custom OpenAI-compatible providers to global config. */
+export interface ProviderHost {
+  readonly path: string
+  readonly list: () => Promise<ProviderSummary[]>
+  readonly add: (input: ProviderAddInput) => Promise<ProviderSummary>
+  readonly remove: (id: string) => Promise<void>
+  readonly discover: (baseURL: string, key?: string) => Promise<ProviderDiscoveredModel[]>
+  readonly test: (baseURL: string, key: string, modelID: string) => Promise<ProviderTestResult>
+}
+
 export interface Interface {
   readonly path?: string
   readonly get: () => Promise<Info>
   readonly update: (update: (draft: any) => void) => Promise<Info>
+  readonly providers?: ProviderHost
 }
 
 export const AttentionSoundName = Schema.Literals([
@@ -350,6 +395,7 @@ const ConfigContext = createContext<{
   data: Resolved
   path?: string
   update: Interface["update"]
+  providers?: ProviderHost
 }>()
 
 export function ConfigProvider(props: {
@@ -382,7 +428,9 @@ export function ConfigProvider(props: {
     : []
   onCleanup(() => watchers.forEach((watcher) => watcher?.close()))
   return (
-    <ConfigContext.Provider value={{ data: config, path: host?.path, update }}>{props.children}</ConfigContext.Provider>
+    <ConfigContext.Provider value={{ data: config, path: host?.path, update, providers: host?.providers }}>
+      {props.children}
+    </ConfigContext.Provider>
   )
 }
 
