@@ -66,7 +66,17 @@ fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));
     let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|c| c == "local");
     let registration = if local { "service-local.json" } else { "service.json" };
+    // Rune Desktop keeps its own service registration inside its profile so it never races with
+    // official OpenCode Desktop's `<home>/.local/state/opencode/service.json`.
+    #[cfg(windows)]
+    let rune_base = var("APPDATA").map(PathBuf::from).or_else(|| Some(home.clone()?.join("AppData").join("Roaming")));
+    #[cfg(target_os = "macos")]
+    let rune_base = Some(home.clone()?.join("Library").join("Application Support"));
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let rune_base = set("XDG_DATA_HOME").or_else(|| Some(home.clone()?.join(".local").join("share")));
+    let rune_registration = rune_base.map(|d| d.join("rune-opencode").join("service-state").join("opencode").join(registration));
     [
+        rune_registration,
         xdg("XDG_STATE_HOME", &[".local", "state"]).map(|d| d.join("opencode").join(registration)),
         set("OPENCODE_CONFIG_DIR").map(|d| d.join("service.json")),
         xdg("XDG_CONFIG_HOME", &[".config"]).map(|d| d.join("opencode").join("service.json")),

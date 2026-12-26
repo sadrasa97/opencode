@@ -103,6 +103,7 @@ fn note(id: &str) -> Option<&'static str> {
         "openai" => t!("dialog.provider.openai.note"),
         "google" => t!("dialog.provider.google.note"),
         "openrouter" => t!("dialog.provider.openrouter.note"),
+        "rahyar" => t!("dialog.provider.rahyar.note"),
         "vercel" => t!("dialog.provider.vercel.note"),
         _ if id.starts_with("github-copilot") => t!("dialog.provider.copilot.note"),
         _ => return None,

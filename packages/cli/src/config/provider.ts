@@ -38,6 +38,7 @@ export const builtin = new Set([
   "ollama",
   "vllm",
   "lmstudio",
+  "rahyar",
 ])
 
 export interface ModelInput {

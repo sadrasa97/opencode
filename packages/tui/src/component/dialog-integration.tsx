@@ -58,6 +58,7 @@ const INTEGRATION_PRIORITY: Record<string, number> = {
   "claude-agent": 5,
   "github-copilot": 6,
   google: 7,
+  rahyar: 8,
 }
 
 // Claude Agent is its own integration and provider. Anthropic's row offers its sign-in and lists its account, since

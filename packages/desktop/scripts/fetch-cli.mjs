@@ -24,10 +24,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 // Exact target-to-npm-package table from packages/desktop/script/utils.ts:17-54.
 const CLI_BINARIES = {
@@ -189,6 +190,56 @@ async function readMetadata(res, pinnedVersion) {
   return meta;
 }
 
+const VERSION_RE =
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+export function normalizeCliVersion(raw, source) {
+  const version = String(raw ?? "").trim().replace(/^v/i, "");
+  if (!VERSION_RE.test(version)) {
+    throw new Error(`Invalid CLI version from ${source}: '${raw}'`);
+  }
+  return version;
+}
+
+export function parseCliVersion(output) {
+  const text = String(output ?? "").trim();
+  const line = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+  const token = line.split(/\s+/).at(-1) ?? "";
+  if (!VERSION_RE.test(token.replace(/^v/i, ""))) {
+    throw new Error(`Could not parse CLI --version output: '${text}'`);
+  }
+  return token.replace(/^v/i, "");
+}
+
+export function detectLocalCliVersion(binary) {
+  let output;
+  try {
+    output = execFileSync(binary, ["--version"], {
+      encoding: "utf8",
+      timeout: 30_000,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (err) {
+    throw new Error(`Failed to run '${binary} --version': ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return parseCliVersion(output);
+}
+
+export function resolveLocalCliVersion(binary, argsVersion, envVersion) {
+  const explicit = argsVersion == null || !String(argsVersion).trim() ? undefined : normalizeCliVersion(argsVersion, "--version");
+  const env = envVersion == null || !String(envVersion).trim() ? undefined : normalizeCliVersion(envVersion, "OPENCODE_CLI_VERSION");
+  if (explicit && env && explicit !== env) {
+    throw new Error(`Conflicting CLI versions: --version '${explicit}' and OPENCODE_CLI_VERSION '${env}'`);
+  }
+  const requested = explicit ?? env;
+  const detected = detectLocalCliVersion(binary);
+  if (requested && requested !== detected) {
+    throw new Error(`CLI version conflict: requested '${requested}', but '${binary} --version' reports '${detected}'`);
+  }
+  return { version: requested ?? detected, detected };
+}
+
 function tarBinary() {
   if (process.platform === "win32") {
     const sysRoot = process.env.SystemRoot || "C:\\Windows";
@@ -240,15 +291,8 @@ async function main() {
     if (!existsSync(localBin)) {
       throw new Error(`OPENCODE_RUNE_CLI_BIN does not exist: ${localBin}`);
     }
-    const version = (
-      args.version ||
-      process.env.OPENCODE_CLI_VERSION ||
-      process.env.OPENCODE_RUNE_VERSION ||
-      ""
-    ).trim();
-    if (!version) {
-      throw new Error("OPENCODE_RUNE_CLI_BIN requires --version, OPENCODE_CLI_VERSION, or OPENCODE_RUNE_VERSION");
-    }
+    const { version, detected } = resolveLocalCliVersion(localBin, args.version, process.env.OPENCODE_CLI_VERSION);
+    console.error(`fetch-cli: local CLI ${localBin} reports version ${detected}`);
     stageBinary(localBin, destDir, spec, version);
     return;
   }
@@ -303,7 +347,18 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(`fetch-cli: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-});
+const isMain = (() => {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const self = fileURLToPath(import.meta.url);
+  return process.platform === "win32"
+    ? resolve(entry).toLowerCase() === resolve(self).toLowerCase()
+    : resolve(entry) === resolve(self);
+})();
+
+if (isMain) {
+  main().catch((err) => {
+    console.error(`fetch-cli: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
+}

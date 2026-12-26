@@ -14,11 +14,28 @@ pub static GOOGLE_AI_PLAN: Icon = Icon {
     body: r#"<path d="M37 20.034C27.8809 20.5837 20.5808 27.8809 20.0326 37H19.966C19.4163 27.8809 12.1177 20.5837 3 20.034V19.9674C12.1191 19.4163 19.4163 12.1191 19.966 3H20.0326C20.5822 12.1191 27.8809 19.4163 37 19.9674V20.034Z" fill="currentColor"/>"#,
 };
 
+/// Rahyar's mark (`packages/ui/src/assets/icons/provider/rahyar.svg`, from its official
+/// `https://rahyar.darkube.ir/static/img/yar-mark.svg`), kept in its own brand yellow so the mark
+/// reads in both themes. Lives here, not in `rune-theme-opencode`'s catalog (a pinned git
+/// dependency regenerated from `packages/ui`'s sprite upstream), drawn the way `GOOGLE_AI_PLAN`
+/// is drawn here. The path is the sprite's own, `#`-escaped only where the raw string would
+/// otherwise end (`s98"#` would close `r#"..."#`).
+pub static RAHYAR: Icon = Icon {
+    name: "rahyar",
+    view: 1000.0,
+    body: r##"<path d="M669 354c85-1 153 66 152 149-1 79-70 147-150 147S522 583 521 502c-1-79 66-147 148-148Z" fill="#ffc929"/><path d="M329 650c-85-1-152-69-150-152 2-80 71-147 152-148 82-1 151 68 151 153 0 87-64 148-153 147Zm99-148c1-52-43-95-97-94-54 0-91 36-92 90-2 54 39 98 91 99s98-43 98-95Z" fill="#ffc929"/>"##,
+};
+
 /// The icon drawn for a provider or maker id: `provider_icons::named`, except that Anthropic
 /// always wears Claude's spark (the `claude-agent` mark) rather than its `A\` wordmark, so every
 /// Claude model looks the same whichever provider serves it. A deliberate difference from Desktop.
 pub fn named(id: &str) -> Option<&'static Icon> {
-    let id = if id == "anthropic" { "claude-agent" } else { id };
+    if id == "anthropic" {
+        return provider_icons::named("claude-agent");
+    }
+    if id == "rahyar" {
+        return Some(&RAHYAR);
+    }
     provider_icons::named(id)
 }
 

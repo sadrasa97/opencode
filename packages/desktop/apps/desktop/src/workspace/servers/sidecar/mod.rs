@@ -14,6 +14,7 @@
 #![deny(unsafe_code)]
 
 mod cli;
+mod identity;
 mod probe;
 mod process;
 mod pty_handoff;
@@ -733,10 +734,10 @@ fn ensure_service(mode: ConnectMode, policy: VersionPolicy, disposed: &AtomicBoo
     if isolated {
         // 0x0c0c = 3084 (background-service.ts:67): fixed port prevents two isolated servers
         // from booting against the same database.
-        command.push("--hostname".into());
-        command.push("0.0.0.0".into());
-        command.push("--port".into());
-        command.push(0x0c0c_u16.to_string());
+        command.extend(["--hostname", "0.0.0.0", "--port", "3084"].map(String::from));
+    } else {
+        command.extend(["--hostname", "127.0.0.1", "--port"].map(String::from));
+        command.push(service::RUNE_SERVICE_PORT.to_string());
     }
 
     let run = |req_version: Option<&str>| {

@@ -28,6 +28,7 @@ export const iconNames = [
   "sap-ai-core",
   "requesty",
   "reflection",
+  "rahyar",
   "qiniu-ai",
   "qihang-ai",
   "privatemode-ai",

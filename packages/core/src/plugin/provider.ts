@@ -33,6 +33,7 @@ import { OpencodePlugin } from "./provider/opencode.js"
 import { PoePlugin } from "./provider/poe.js"
 import { PortkeyPlugin } from "./provider/portkey.js"
 import { PromptCacheKeyPlugin } from "./provider/prompt-cache-key.js"
+import { RahyarPlugin } from "./provider/rahyar.js"
 import { SapAICorePlugin } from "./provider/sap-ai-core.js"
 import { VLLMPlugin } from "./provider/vllm.js"
 import { XAIPlugin } from "./provider/xai.js"
@@ -70,6 +71,7 @@ export const ProviderPlugins: PluginInternal.InternalPlugin[] = [
   PoePlugin,
   PortkeyPlugin,
   PromptCacheKeyPlugin,
+  RahyarPlugin,
   SapAICorePlugin,
   VLLMPlugin,
   XAIPlugin,

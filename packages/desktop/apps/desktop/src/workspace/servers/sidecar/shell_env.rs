@@ -97,8 +97,16 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
 
-    if isolated && let Some(data) = crate::dirs::data() {
-        env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
+    if let Some(data) = crate::dirs::data() {
+        if isolated {
+            env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
+        } else {
+            // Keep our service registration and database inside this app's profile, while leaving
+            // XDG_CONFIG_HOME (the user's opencode.json / credentials) untouched. The service port
+            // is passed explicitly so it cannot collide with official OpenCode Desktop's 28894.
+            env.insert("XDG_STATE_HOME".into(), data.join("service-state").to_string_lossy().into_owned());
+            env.insert("XDG_DATA_HOME".into(), data.join("service-data").to_string_lossy().into_owned());
+        }
     }
 
     apply_loopback_no_proxy(env);

@@ -238,9 +238,28 @@ if ($Payload) {
         if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
     }
     if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+        if ($env:OPENCODE_RUNE_CLI_BIN) {
+            $cliBin = $env:OPENCODE_RUNE_CLI_BIN.Trim()
+            if (-not (Test-Path -LiteralPath $cliBin -PathType Leaf)) { throw "OPENCODE_RUNE_CLI_BIN does not exist: $cliBin" }
+            $cliReported = ((& $cliBin --version) | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "OPENCODE_RUNE_CLI_BIN --version failed with exit code ${LASTEXITCODE}: $cliReported" }
+            $versionPattern = '(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)\s*$'
+            if ($cliReported -notmatch $versionPattern) { throw "Could not parse OPENCODE_RUNE_CLI_BIN --version output: '$cliReported'" }
+            $detectedCliVersion = $Matches[1]
+            if ($env:OPENCODE_CLI_VERSION -and $env:OPENCODE_CLI_VERSION.Trim().TrimStart('v') -ne $detectedCliVersion) {
+                throw "CLI version conflict: OPENCODE_CLI_VERSION='$env:OPENCODE_CLI_VERSION' but '$cliBin --version' reports '$detectedCliVersion'"
+            }
+            $env:OPENCODE_CLI_VERSION = $detectedCliVersion
+            Write-Host "bundled opencode-cli: $cliBin reports '$cliReported' (version $detectedCliVersion)"
+        }
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }
+        $stagedVersion = (Get-Content -LiteralPath (Join-Path $stage 'opencode-cli.version') -Raw).Trim()
+        Write-Host "staged opencode-cli.version: $stagedVersion"
+        if ($detectedCliVersion -and $stagedVersion -ne $detectedCliVersion) {
+            throw "staged opencode-cli.version '$stagedVersion' does not match '$cliBin --version' report '$detectedCliVersion'"
+        }
     }
     $toastIcon = if ($channel -eq 'stable') { 'apps/desktop/assets/icon-prod/art-512.png' } else { 'apps/desktop/assets/icon-dev/art-512.png' }
     Copy-Item (Join-Path $root $toastIcon) (Join-Path $stage 'notification-icon.png')

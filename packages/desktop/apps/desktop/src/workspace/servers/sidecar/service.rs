@@ -44,6 +44,9 @@ const QUIT_STOP_TIMEOUT_MS: u32 = 2_000;
 /// unless wedged in uninterruptible kernel state.
 const FORCE_STOP_TIMEOUT_MS: u32 = 500;
 const FORCE_STOP_POLL_ATTEMPTS: u32 = FORCE_STOP_TIMEOUT_MS.div_ceil(STOP_POLL_INTERVAL_MS);
+/// Cap version-mismatch replacements in one `ensure` call so a binary that reports a different
+/// version than its metadata cannot trigger an unbounded kill/spawn loop.
+const MAX_SERVICE_REPLACEMENTS: u32 = 2;
 
 /// EnsureTiming (packages/client/src/service-timing.ts:1-28).
 #[derive(Clone, Copy, Debug)]
@@ -103,15 +106,18 @@ pub(super) struct EnsureOptions<'a> {
     pub(super) on_retry: &'a dyn Fn(RetryNotice),
 }
 
-/// Resolves `<XDG_STATE_HOME || <home>/.local/state>` from `var`
-/// (`packages/client/src/service-probe.ts:39-41`).
+/// Resolves `<XDG_STATE_HOME || <this app's data>/service-state>` from `var`.
+/// The default is private to this app so its service registration never collides with the
+/// official OpenCode Desktop app's `<home>/.local/state/opencode/service.json`.
 pub(super) fn state_dir_with(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     if let Some(xdg) = var("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(xdg));
     }
-    let home = rune::dirs::home_from(var)?;
-    Some(home.join(".local").join("state"))
+    Some(crate::dirs::data()?.join("service-state"))
 }
+
+/// This app's dedicated local service port, separate from the official Electron app's 28894.
+pub(super) const RUNE_SERVICE_PORT: u16 = 28895;
 
 /// Cap on poll sleep while waiting in `SpawnClock::Cooldown` (`25ms -> 50ms -> 100ms -> 200ms -> 250ms`).
 const MAX_COOLDOWN_POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -657,6 +663,12 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
                     return Ok(Discovered { endpoint: svc.endpoint, pid: svc.info.pid, version: svc.version });
                 }
                 Decision::Replace { pty } => {
+                    if replaces >= MAX_SERVICE_REPLACEMENTS {
+                        return Err(format!(
+                            "Background service version mismatch persists after {MAX_SERVICE_REPLACEMENTS} replacement attempts (running {:?}, required {:?}); refusing to restart it again",
+                            svc.version, opts.version
+                        ));
+                    }
                     replaces = replaces.saturating_add(1);
                     eprintln!(
                         "opencode-rune: replacing background service (pid {}, version {:?} -> {:?}, attempt #{replaces})",
@@ -739,26 +751,45 @@ fn wait_until_stopped(pid: u32, interval: Duration, attempts: u32) -> bool {
     false
 }
 
+/// Removes the registration file if it still describes `info`.
+fn clear_registration(file: &Path, info: &Info) {
+    if let Some(latest) = read_info(file)
+        && same_info(&latest, info)
+    {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
 /// terminate() (packages/client/src/promise/service.ts:145-158).
 fn terminate(file: &Path, info: &Info, timing: EnsureTiming) -> Result<(), String> {
     let Some(current) = read_info(file) else { return Ok(()) };
     if !same_info(&current, info) {
         return Ok(());
     }
+    if !super::identity::is_service_process(info.pid) {
+        if process::is_alive(info.pid) {
+            eprintln!(
+                "opencode-rune: refusing to terminate pid {} because it is not an OpenCode CLI background service",
+                info.pid
+            );
+        }
+        clear_registration(file, info);
+        return Ok(());
+    }
     let signaled = process::terminate_graceful(info.pid);
     if !(signaled && wait_until_stopped(info.pid, timing.stop_poll_interval, timing.stop_poll_attempts))
         && process::is_alive(info.pid)
     {
+        if !super::identity::is_service_process(info.pid) {
+            clear_registration(file, info);
+            return Ok(());
+        }
         process::terminate_force(info.pid);
         let force_attempts = timing.stop_poll_attempts.min(FORCE_STOP_POLL_ATTEMPTS);
         if !wait_until_stopped(info.pid, timing.stop_poll_interval, force_attempts) {
             return Err(format!("Server process {} is still running", info.pid));
         }
     }
-    if let Some(latest) = read_info(file)
-        && same_info(&latest, info)
-    {
-        let _ = std::fs::remove_file(file);
-    }
+    clear_registration(file, info);
     Ok(())
 }

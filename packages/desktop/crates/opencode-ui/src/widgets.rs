@@ -67,6 +67,12 @@ pub static DIALOG_CLOSE: Icon = Icon {
     body: r#"<path d="M12.4446 3.55469L3.55566 12.4436M3.55566 3.55469L12.4446 12.4436" stroke="currentColor" stroke-linejoin="round"/>"#,
 };
 
+/// Rahyar's two brand-yellow rings are its own mark in every theme, never tinted with the
+/// caller's ink (`provider_mark::RAHYAR` keeps `#ffc929`).
+fn keeps_own_colour(id: &str) -> bool {
+    id == "rahyar"
+}
+
 /// A provider's 16 pt mark (`ProviderModelIcon`): OpenCode's logo, the provider's own icon by
 /// id (less a `console-` prefix), else Desktop's custom provider mark.
 pub fn provider_mark(id: &str, color: Color) -> El {
@@ -79,7 +85,10 @@ pub fn provider_mark(id: &str, color: Color) -> El {
     let bare = id.strip_prefix("console-").unwrap_or(id);
     let mark = [id, bare].into_iter().filter(|i| *i != "synthetic").find_map(crate::provider_mark::named);
     match mark {
-        Some(m) => icon(m, 16.0).color(color),
+        Some(m) => {
+            let el = icon(m, 16.0);
+            if keeps_own_colour(id) { el } else { el.color(color) }
+        }
         None => icon(&crate::provider_mark::CUSTOM, 16.0),
     }
 }
